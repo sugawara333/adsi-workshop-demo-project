@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -51,6 +52,12 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Override
     @Transactional
     public AttendanceRecordResponse clockIn(UUID employeeId) {
+        return clockIn(employeeId, null);
+    }
+
+    @Override
+    @Transactional
+    public AttendanceRecordResponse clockIn(UUID employeeId, String memo) {
         var employee = findEmployeeOrThrow(employeeId);
         var today = LocalDate.now(clock);
 
@@ -60,6 +67,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .employee(employee)
                 .workDate(today)
                 .clockIn(now)
+                .clockInMemo(memo)
                 .corrected(false)
                 .build();
 
@@ -71,13 +79,46 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Override
     @Transactional
     public AttendanceRecordResponse clockOut(UUID employeeId) {
+        return clockOut(employeeId, null);
+    }
+
+    @Override
+    @Transactional
+    public AttendanceRecordResponse clockOut(UUID employeeId, String memo) {
         var today = LocalDate.now(clock);
         var record = attendanceRepository.findByEmployeeIdAndWorkDateAndClockOutIsNull(employeeId, today)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No active clock-in found"));
 
         record.setClockOut(Instant.now(clock));
+        record.setClockOutMemo(memo);
         var saved = attendanceRepository.save(record);
         log.info("Clock-out recorded for employee={} at={}", employeeId, saved.getClockOut());
+        return AttendanceRecordResponse.from(saved);
+    }
+
+    @Override
+    @Transactional
+    public AttendanceRecordResponse updateMemo(UUID recordId, UUID employeeId, String clockInMemo, String clockOutMemo) {
+        var record = attendanceRepository.findById(recordId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Record not found"));
+
+        if (!Objects.equals(record.getEmployee().getId(), employeeId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "403 FORBIDDEN");
+        }
+
+        var today = LocalDate.now(clock);
+        var recordMonth = YearMonth.from(record.getWorkDate());
+        var currentMonth = YearMonth.from(today);
+        if (!recordMonth.equals(currentMonth)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "400 編集期限を過ぎています");
+        }
+
+        validateMemoLength(clockInMemo);
+        validateMemoLength(clockOutMemo);
+
+        record.setClockInMemo(clockInMemo);
+        record.setClockOutMemo(clockOutMemo);
+        var saved = attendanceRepository.save(record);
         return AttendanceRecordResponse.from(saved);
     }
 
@@ -219,6 +260,14 @@ public class AttendanceServiceImpl implements AttendanceService {
             date = date.plusDays(1);
         }
         return count;
+    }
+
+    private static final int MEMO_MAX_LENGTH = 200;
+
+    private void validateMemoLength(String memo) {
+        if (memo != null && memo.length() > MEMO_MAX_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "400 メモは200文字以内です");
+        }
     }
 
     private Employee findEmployeeOrThrow(UUID employeeId) {
