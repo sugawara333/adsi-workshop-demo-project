@@ -38,6 +38,33 @@ function CurrentTime() {
   );
 }
 
+const VARIANT_CLASSES = {
+  blue: "bg-blue-500 hover:bg-blue-600 active:bg-blue-700",
+  orange: "bg-orange-500 hover:bg-orange-600 active:bg-orange-700",
+} as const;
+
+interface ClockButtonProps {
+  icon: React.ReactNode;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  variant: keyof typeof VARIANT_CLASSES;
+}
+
+function ClockButton({ icon, label, disabled, onClick, variant }: ClockButtonProps) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex flex-col items-center justify-center gap-2 rounded-xl py-8 text-white transition-colors disabled:bg-gray-200 disabled:text-gray-400 ${VARIANT_CLASSES[variant]}`}
+    >
+      {icon}
+      <span className="text-lg font-bold">{label}</span>
+    </button>
+  );
+}
+
 const STATUS_LABELS = {
   NOT_CLOCKED_IN: "未出勤",
   CLOCKED_IN: "勤務中",
@@ -48,6 +75,7 @@ export function ClockButtons() {
   const { data: todayStatus, isLoading } = useTodayStatus();
   const clockInMutation = useClockIn();
   const clockOutMutation = useClockOut();
+  const [memo, setMemo] = useState("");
 
   if (isLoading) {
     return (
@@ -80,25 +108,32 @@ export function ClockButtons() {
           </span>
         )}
       </div>
+      <div className="max-w-md mx-auto">
+        <textarea
+          placeholder="メモ（任意）"
+          maxLength={200}
+          value={memo}
+          onChange={(e) => setMemo(e.target.value)}
+          className="w-full rounded-lg border p-2 text-sm resize-none"
+          rows={2}
+        />
+        <p className="text-xs text-muted-foreground text-right">{memo.length}/200</p>
+      </div>
       <div className="grid grid-cols-2 gap-4 max-w-md mx-auto">
-        <button
-          type="button"
+        <ClockButton
+          icon={<LogIn className="h-8 w-8" />}
+          label="出勤"
           disabled={!canClockIn || isPending}
-          onClick={() => clockInMutation.mutate()}
-          className="flex flex-col items-center justify-center gap-2 rounded-xl bg-blue-500 py-8 text-white transition-colors hover:bg-blue-600 active:bg-blue-700 disabled:bg-gray-200 disabled:text-gray-400"
-        >
-          <LogIn className="h-8 w-8" />
-          <span className="text-lg font-bold">出勤</span>
-        </button>
-        <button
-          type="button"
+          onClick={() => { clockInMutation.mutate(memo); setMemo(""); }}
+          variant="blue"
+        />
+        <ClockButton
+          icon={<LogOut className="h-8 w-8" />}
+          label="退勤"
           disabled={!canClockOut || isPending}
-          onClick={() => clockOutMutation.mutate()}
-          className="flex flex-col items-center justify-center gap-2 rounded-xl bg-orange-500 py-8 text-white transition-colors hover:bg-orange-600 active:bg-orange-700 disabled:bg-gray-200 disabled:text-gray-400"
-        >
-          <LogOut className="h-8 w-8" />
-          <span className="text-lg font-bold">退勤</span>
-        </button>
+          onClick={() => { clockOutMutation.mutate(memo); setMemo(""); }}
+          variant="orange"
+        />
       </div>
     </div>
   );
