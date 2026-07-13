@@ -97,6 +97,25 @@ class AttendanceServiceTest {
             assertThat(captor.getValue().getEmployee().getId()).isEqualTo(employee.getId());
         }
 
+        @Test
+        @DisplayName("当日すでに出勤済みの場合は409エラー")
+        void clockIn_alreadyClockedIn_throwsConflict() {
+            // Arrange
+            when(employeeRepository.findById(employee.getId())).thenReturn(Optional.of(employee));
+            var existingRecord = AttendanceRecord.builder()
+                    .id(UUID.randomUUID())
+                    .employee(employee)
+                    .workDate(TODAY_TOKYO)
+                    .clockIn(Instant.parse("2025-01-14T23:00:00Z"))
+                    .build();
+            when(attendanceRepository.findByEmployeeIdAndWorkDateAndClockOutIsNull(employee.getId(), TODAY_TOKYO))
+                    .thenReturn(Optional.of(existingRecord));
+
+            // Act & Assert
+            assertThatThrownBy(() -> service.clockIn(employee.getId()))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
+
     }
 
     @Nested
